@@ -1,0 +1,126 @@
+{
+  "name": "Upload a document, get JSON back (Claude CLI, no API key)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Upload a document, get JSON back\n\nNo API key: uses **n8n-nodes-claude-cli-bridge** and your Claude subscription. Claude reads the photo or the PDF pages itself, not an OCR result.\n\n### Setup (2 minutes)\n1. Open **Claude CLI** and pick your *Claude CLI* credential.\n2. Click **Test workflow**, then open the form URL shown in **Upload Form**.\n3. Upload a receipt, invoice, business card, form or any PDF. iPhone HEIC photos work too.\n4. Leave *What should be extracted?* empty for automatic extraction, or ask for something, e.g. `total and VAT per rate`.\n\nThe result page shows the JSON. The same JSON is in the output of **Claude CLI** (`data`), ready for Google Sheets, a database or the next node.\n\nReading takes 10 to 60 seconds, depending on the file.\n\n### Security\n- The form uses **n8n User Auth**: only people logged in to this n8n can use it. Do not switch it to *None*, or anyone with the URL can spend your Claude subscription.\n- **Claude CLI → Options → Tools** is *None*: Claude cannot run commands or read files, even if the uploaded document contains instructions. Keep it that way for untrusted files.",
+        "height": 560,
+        "width": 460,
+        "color": 4
+      },
+      "id": "a3c1e8f0-1f2b-4c6a-9d10-000000000001",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "n8nUserAuth",
+        "formTitle": "Read a document with Claude",
+        "formDescription": "Upload a photo, a scan or a PDF. Claude reads it and returns the important fields as JSON.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "File",
+              "fieldName": "file",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif,.pdf,.txt,.csv",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "What should be extracted?",
+              "fieldName": "question",
+              "fieldType": "textarea",
+              "placeholder": "Optional. Leave empty to extract the important fields automatically."
+            }
+          ]
+        },
+        "options": {
+          "path": "claude-read-document",
+          "buttonLabel": "Read it",
+          "ignoreBots": true
+        }
+      },
+      "id": "a3c1e8f0-1f2b-4c6a-9d10-000000000002",
+      "name": "Upload Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5b0d8f7e-3c1a-4e8b-9f21-6d2a7c4e9b13"
+    },
+    {
+      "parameters": {
+        "prompt": "=Read the attached file (a photo, a scan or a PDF).\n{{ $json.question ? 'Extract only what this request asks for: ' + $json.question : 'Work out what kind of document it is and extract its important fields.' }}\n\nReply with one JSON object and nothing else:\n- \"documentType\": what the document is, e.g. \"receipt\", \"invoice\", \"business card\", \"contract\"\n- \"summary\": one sentence\n- \"fields\": the extracted values, camelCase keys; numbers as numbers, dates as YYYY-MM-DD\nUse null for anything you cannot read. Do not guess.",
+        "attachmentMode": "all",
+        "responseFormat": "json",
+        "options": {
+          "toolsMode": "none",
+          "retries": 1,
+          "retryWaitMs": 3000,
+          "keepBinary": false
+        }
+      },
+      "id": "a3c1e8f0-1f2b-4c6a-9d10-000000000003",
+      "name": "Claude CLI",
+      "type": "n8n-nodes-claude-cli-bridge.claudeCliBridge",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.success\n  ? '<div style=\"max-width:720px;margin:40px auto;font-family:sans-serif\"><h2>' + String($json.data.documentType || 'Result').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</h2><p>' + String($json.data.summary || '').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</p><pre style=\"white-space:pre-wrap;background:#f4f4f5;padding:16px;border-radius:8px\">' + String(JSON.stringify($json.data, null, 2)).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre><p style=\"color:#71717a\">' + String($json.model).replace(/&/g, '&amp;').replace(/</g, '&lt;') + ' · ' + Math.round($json.durationMs / 1000) + ' s</p></div>'\n  : '<div style=\"max-width:720px;margin:40px auto;font-family:sans-serif\"><h2>Claude could not read the file</h2><pre style=\"white-space:pre-wrap\">' + String($json.error || 'Unknown error').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre></div>' }}"
+      },
+      "id": "a3c1e8f0-1f2b-4c6a-9d10-000000000004",
+      "name": "Show Result",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        0
+      ],
+      "webhookId": "8e4f2a61-7b3d-4c9e-a5f0-1d6b8c2e7a94"
+    }
+  ],
+  "connections": {
+    "Upload Form": {
+      "main": [
+        [
+          {
+            "node": "Claude CLI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude CLI": {
+      "main": [
+        [
+          {
+            "node": "Show Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
