@@ -12,6 +12,25 @@ n8n community node that calls the locally-installed, subscription-authenticated 
 
 Pick the binary fields to send (or all of them), ask for JSON, and the parsed answer comes back in `data`.
 
+## Example workflows
+
+Three ready-to-import workflows are in [`examples/`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/tree/main/examples). Each has a setup note on the canvas.
+
+| Workflow | What it does | Accounts it needs |
+|---|---|---|
+| [Upload a document, get JSON back](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/form-upload-to-json.json) | An n8n form: upload a photo, a scan or a PDF, optionally say what to extract, and see the JSON on the result page. The quickest way to try the node. | none besides Claude CLI |
+| [Telegram receipt → Google Sheets](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/telegram-receipt-to-sheets.json) | Send a receipt or an invoice to your bot as a photo, an iPhone HEIC file or a PDF. It becomes a row (date, vendor, total, VAT per rate, category) and the bot replies with what it saved. | Telegram bot, Google Sheets |
+| [Gmail PDF invoices → Sheets + Drive archive](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/gmail-invoices-to-sheets-and-drive.json) | Every PDF invoice that arrives under a Gmail label is filed in Drive as `2026-11-28_Vendor_INV-123.pdf` and added to a sheet with a link to the file. Several invoices in one email are read one by one; logos and other attachments are skipped. | Gmail, Google Drive, Google Sheets |
+
+To import one, open the file on GitHub, click *Raw*, copy the URL, and in n8n use **Workflows → Import from URL** (or download the file and use **Import from File**). Then pick your credentials in the nodes the setup note lists. Two sample files to try them with: [`sample-receipt.jpg`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/sample-receipt.jpg) and [`sample-invoice.pdf`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/sample-invoice.pdf) (made-up data).
+
+The examples come with safe defaults; keep them when you adapt a workflow:
+
+- **Who can start it.** The form requires an n8n login (*n8n User Auth*). The Telegram trigger only accepts the user IDs you enter, and it accepts nobody until you replace the placeholder. The Gmail trigger only reads mail with the `invoices` label. Without these limits, anyone who finds the form, the bot or your address can spend your Claude subscription and write to your sheet.
+- **Tools = None** on every Claude CLI node: a document that contains instructions cannot make Claude run commands or read files.
+- **Cell Format = RAW** on every Google Sheets node: a vendor name such as `=IMPORTXML(...)` is stored as text, not run as a formula.
+- Text read off a document is HTML-escaped before it goes into a result page or a Telegram reply, and the Drive file name is built from letters, digits, `.`, `_` and `-` only.
+
 ## Why
 
 The official Anthropic n8n node requires an API key (pay-per-token billing). This node instead shells out to the `claude` CLI, authenticated via `claude login`/`claude /login`, so usage rides your Claude subscription (Pro/Max/Team) instead.
@@ -41,7 +60,7 @@ Or via the n8n UI: **Settings → Community Nodes → Install** → `n8n-nodes-c
 - For HEIC/AVIF attachments: GraphicsMagick (`gm`) with HEIF support. The official n8n Docker image includes it (the Edit Image node uses it); everything else works without it.
 - Node version 2 needs a CLI that accepts `--input-format stream-json`, `--strict-mcp-config`, `--setting-sources` and `--disable-slash-commands`. Tested with Claude Code 2.1.301 and 2.1.304. Version 1 only needs `claude -p`.
 
-**Security.** The CLI runs with the permissions of the n8n process. With *Tools = None* (the default) it is a pure model call: no built-in tools, MCP servers, settings files, hooks or skills. *CLI Defaults* gives the model whatever the CLI user has configured, including tools that read and write files or run commands, so use it only with prompts you trust.
+**Security.** The CLI runs with the permissions of the n8n process. With *Tools = None* (the default) it is a pure model call: no built-in tools, MCP servers, settings files, hooks or skills. *CLI Defaults* gives the model whatever the CLI user has configured, including tools that read and write files or run commands, so use it only with prompts you trust. Treat an attached file like a prompt: a PDF or a photo from someone else can contain text written to steer the model, so keep *Tools = None* for files you did not create, and check the answer before it drives anything important.
 
 ## Credential: Claude CLI
 
@@ -195,6 +214,10 @@ Instead of the interactive login in step 5 you can create a long-lived token wit
 That's it — the node now runs fully self-contained inside the n8n container, authenticated against your Claude subscription, with no host dependency and no separate server.
 
 ## Changelog
+
+### 1.0.1
+- Example workflows in `examples/`: a document upload form, Telegram receipts to Google Sheets, and Gmail PDF invoices to Google Sheets with a Drive archive. Sample receipt and invoice to try them with.
+- README: example workflows, their security defaults, and a note on documents that contain instructions. No change to the node itself.
 
 ### 1.0.0
 - HEIC/HEIF/AVIF attachments (iPhone photos) are converted to JPEG with GraphicsMagick instead of being rejected. Options *Convert HEIC/AVIF* and *GraphicsMagick Path*.

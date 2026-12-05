@@ -1,0 +1,398 @@
+{
+  "name": "Telegram receipt (photo, HEIC, PDF) to Google Sheets with Claude CLI (no API key)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Telegram receipt → Google Sheets\n\nSend a receipt or an invoice to your Telegram bot as a photo or a file (JPEG, PNG, iPhone HEIC, PDF). **n8n-nodes-claude-cli-bridge** reads it with your Claude subscription (no API key) and adds a row to Google Sheets.\n\n### Setup\n1. Create a bot with @BotFather and add its token as a *Telegram* credential.\n2. **Telegram Trigger → Restrict to User IDs**: replace `REPLACE_WITH_YOUR_TELEGRAM_USER_ID` with your numeric user ID (ask @userinfobot). Several people: comma-separated.\n3. **Claude CLI**: pick your *Claude CLI* credential.\n4. Create a Google Sheet with a tab named `Expenses` and this header row:\n   `Date | Time | Vendor | Receipt No | Category | Currency | Total | VAT Total | VAT Breakdown | Sent By | Read At`\n5. **Save to Sheet**: pick your Google credential and paste the sheet URL.\n6. Activate the workflow and send a receipt to the bot.\n\n### Security\n- Anyone can find and message a Telegram bot. The user ID restriction is what stops strangers from spending your Claude subscription and writing to your sheet. Do not leave it empty.\n- **Claude CLI → Options → Tools** is *None*: Claude cannot run commands or read files, even if a document contains instructions.\n- **Save to Sheet → Cell Format** is *RAW*: text read off a receipt is never run as a spreadsheet formula.\n- Text from the document is HTML-escaped before it goes into a Telegram reply.",
+        "height": 700,
+        "width": 520,
+        "color": 4
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000001",
+      "name": "Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "download": true,
+          "imageSize": "large",
+          "userIds": "REPLACE_WITH_YOUR_TELEGRAM_USER_ID"
+        }
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000002",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "e2fabf1d-a870-59ea-826e-af57913c1c44"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000003-c",
+              "leftValue": "={{ $binary.data ? true : false }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000003",
+      "name": "Has File?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "Send a receipt or an invoice as a photo or as a file (JPEG, PNG, HEIC or PDF).",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000004",
+      "name": "Ask for File",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        460,
+        200
+      ],
+      "webhookId": "d1ac35f1-3cfe-5019-9a05-05880c6ec93a"
+    },
+    {
+      "parameters": {
+        "prompt": "Read the attached receipt or invoice (a photo, a scan or a PDF).\n\nReply with one JSON object and nothing else:\n{\n  \"isReceipt\": true if this is a receipt or an invoice, otherwise false,\n  \"vendor\": \"seller name\",\n  \"date\": \"YYYY-MM-DD\",\n  \"time\": \"HH:MM\",\n  \"receiptNumber\": \"receipt or invoice number as printed, as text\",\n  \"category\": one of \"Fuel\", \"Meals\", \"Groceries\", \"Travel\", \"Lodging\", \"Office\", \"Utilities\", \"Other\",\n  \"currency\": \"ISO 4217 code, e.g. EUR, USD, TRY\",\n  \"total\": total including VAT, as a number,\n  \"vat\": [{ \"rate\": VAT rate in percent, as a number, \"amount\": VAT amount, as a number }]\n}\nUse null for anything you cannot read. Do not guess. Never write out a full card number.",
+        "attachmentMode": "selected",
+        "binaryFields": "data",
+        "responseFormat": "json",
+        "options": {
+          "toolsMode": "none",
+          "retries": 2,
+          "retryWaitMs": 3000,
+          "keepBinary": false
+        }
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000005",
+      "name": "Claude CLI",
+      "type": "n8n-nodes-claude-cli-bridge.claudeCliBridge",
+      "typeVersion": 2,
+      "position": [
+        460,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000006-c",
+              "leftValue": "={{ $json.success === true && $json.data?.isReceipt === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000006",
+      "name": "Read OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-0",
+              "name": "Date",
+              "value": "={{ $json.data.date ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-1",
+              "name": "Time",
+              "value": "={{ $json.data.time ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-2",
+              "name": "Vendor",
+              "value": "={{ $json.data.vendor ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-3",
+              "name": "Receipt No",
+              "value": "={{ $json.data.receiptNumber ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-4",
+              "name": "Category",
+              "value": "={{ $json.data.category ?? 'Other' }}",
+              "type": "string"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-5",
+              "name": "Currency",
+              "value": "={{ $json.data.currency ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-6",
+              "name": "Total",
+              "value": "={{ $json.data.total }}",
+              "type": "number"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-7",
+              "name": "VAT Total",
+              "value": "={{ Math.round(($json.data.vat || []).reduce((s, v) => s + (Number(v.amount) || 0), 0) * 100) / 100 }}",
+              "type": "number"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-8",
+              "name": "VAT Breakdown",
+              "value": "={{ ($json.data.vat || []).map(v => v.rate + '%: ' + v.amount).join('; ') }}",
+              "type": "string"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-9",
+              "name": "Sent By",
+              "value": "={{ $('Telegram Trigger').item.json.message.from.username || $('Telegram Trigger').item.json.message.from.first_name || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-10",
+              "name": "Read At",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "ignoreConversionErrors": true
+        }
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000007",
+      "name": "Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        900,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Expenses"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000008",
+      "name": "Save to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ '✅ Saved: ' + String($('Row').item.json.Vendor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + ' · ' + String($('Row').item.json.Total).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + ' ' + String($('Row').item.json.Currency).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + ' · ' + String($('Row').item.json.Date).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $('Telegram Trigger').item.json.message.message_id }}"
+        }
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000009",
+      "name": "Confirm",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1340,
+        -200
+      ],
+      "webhookId": "e8718153-50df-5d8a-8f16-39c8b6699ad9"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.success ? 'This does not look like a receipt or an invoice.' : 'Could not read the file: ' + String(($json.error || 'unknown error').slice(0, 300)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $('Telegram Trigger').item.json.message.message_id }}"
+        }
+      },
+      "id": "7e1a2b3c-0000-4000-8000-000000000010",
+      "name": "Report Problem",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        0
+      ],
+      "webhookId": "b9937e81-3cd5-56da-8773-f7bea73b4d64"
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Has File?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has File?": {
+      "main": [
+        [
+          {
+            "node": "Claude CLI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask for File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude CLI": {
+      "main": [
+        [
+          {
+            "node": "Read OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read OK?": {
+      "main": [
+        [
+          {
+            "node": "Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report Problem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Row": {
+      "main": [
+        [
+          {
+            "node": "Save to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
