@@ -11,7 +11,7 @@ import * as fs from 'fs/promises';
 // supply-chain scanners' view of this package.
 import type { IExecuteFunctions, INodeExecutionData, INodeType, INodeTypeDescription, IDataObject } from 'n8n-workflow';
 
-import { AttachmentError, AttachmentInfo, convertToJpeg, sniff, toContentBlock } from './attachments';
+import { AttachmentError, AttachmentInfo, ConvertibleFormat, convertToJpeg, MAX_IMAGE_BYTES, sniff, toContentBlock } from './attachments';
 import { buildStreamArgs, CliError, extractJson, JsonParseError, runClaudeStream } from './cli';
 
 // A setup mistake on the node or the item (missing binary field and the like).
@@ -19,6 +19,12 @@ import { buildStreamArgs, CliError, extractJson, JsonParseError, runClaudeStream
 class ConfigError extends Error {}
 
 const itemLabel = (i: number, total: number) => (total > 1 ? ` [item ${i}]` : '');
+
+const splitFields = (value: unknown) =>
+	String(value)
+		.split(',')
+		.map((s) => s.trim())
+		.filter(Boolean);
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
@@ -85,6 +91,11 @@ function cliEnv(credentials: IDataObject): NodeJS.ProcessEnv {
 
 const v1Only = { '@version': [1] };
 const v2Only = { '@version': [2] };
+const convertOnly = { ...v2Only, operation: ['convertToJpeg'] };
+// Hidden, not "shown for ask": version 1 has no Operation field.
+const notConvert = { operation: ['convertToJpeg'] };
+
+const jpegName = (fileName?: string) => `${(fileName || 'image').replace(/\.[^./\\]*$/, '')}.jpg`;
 
 export class ClaudeCliBridge implements INodeType {
 	description: INodeTypeDescription = {
@@ -94,7 +105,7 @@ export class ClaudeCliBridge implements INodeType {
 		group: ['transform'],
 		version: [1, 2],
 		defaultVersion: 2,
-		subtitle: '={{$parameter["prompt"].substring(0,50)}}',
+		subtitle: '={{$parameter["operation"] === "convertToJpeg" ? "Convert to JPEG" : ($parameter["prompt"] || "").substring(0,50)}}',
 		description:
 			'Call the locally-installed, subscription-authenticated Claude CLI directly (no Anthropic API key). Version 2 sends images, PDFs and text files to Claude as they are.',
 		defaults: { name: 'Claude CLI' },
@@ -104,9 +115,46 @@ export class ClaudeCliBridge implements INodeType {
 			{
 				name: 'claudeCliBridgeApi',
 				required: true,
+				displayOptions: { hide: notConvert },
 			},
 		],
 		properties: [
+			{
+				displayName: 'Operation',
+				name: 'operation',
+				type: 'options',
+				noDataExpression: true,
+				default: 'ask',
+				displayOptions: { show: v2Only },
+				options: [
+					{ name: 'Ask Claude', value: 'ask', action: 'Ask Claude', description: 'Send a prompt, with or without attachments' },
+					{
+						name: 'Convert Image to JPEG',
+						value: 'convertToJpeg',
+						action: 'Convert image to JPEG',
+						description: 'Turn a HEIC, AVIF, PNG, WEBP or GIF image into a JPEG. Does not call Claude and needs no credential.',
+					},
+				],
+			},
+			{
+				displayName: 'Binary Fields',
+				name: 'convertFields',
+				type: 'string',
+				default: 'data',
+				required: true,
+				displayOptions: { show: convertOnly },
+				description:
+					'Comma-separated binary property names to convert. The JPEG replaces the image under the same name; a JPEG is passed through unchanged, and the item JSON is kept.',
+			},
+			{
+				displayName: 'Quality',
+				name: 'jpegQuality',
+				type: 'number',
+				typeOptions: { minValue: 1, maxValue: 100 },
+				default: 90,
+				displayOptions: { show: convertOnly },
+				description: 'JPEG quality from 1 to 100',
+			},
 			{
 				displayName: 'Prompt',
 				name: 'prompt',
@@ -114,6 +162,7 @@ export class ClaudeCliBridge implements INodeType {
 				typeOptions: { rows: 4 },
 				default: '',
 				required: true,
+				displayOptions: { hide: notConvert },
 				description: 'The instruction for Claude. Attachments, if any, are sent before it in the same message.',
 			},
 			{
@@ -122,6 +171,7 @@ export class ClaudeCliBridge implements INodeType {
 				type: 'string',
 				default: '',
 				placeholder: 'claude-sonnet-5-5',
+				displayOptions: { hide: notConvert },
 				description: 'Optional model id passed as --model. Leave empty for the CLI default.',
 			},
 
@@ -158,7 +208,7 @@ export class ClaudeCliBridge implements INodeType {
 				name: 'attachmentMode',
 				type: 'options',
 				default: 'none',
-				displayOptions: { show: v2Only },
+				displayOptions: { show: v2Only, hide: notConvert },
 				options: [
 					{ name: 'None', value: 'none' },
 					{ name: 'Selected Binary Fields', value: 'selected' },
@@ -172,7 +222,7 @@ export class ClaudeCliBridge implements INodeType {
 				name: 'binaryFields',
 				type: 'string',
 				default: 'data',
-				displayOptions: { show: { ...v2Only, attachmentMode: ['selected'] } },
+				displayOptions: { show: { ...v2Only, attachmentMode: ['selected'] }, hide: notConvert },
 				description: 'Comma-separated binary property names, e.g. "data" or "receipt, invoice"',
 			},
 			{
@@ -180,7 +230,7 @@ export class ClaudeCliBridge implements INodeType {
 				name: 'responseFormat',
 				type: 'options',
 				default: 'text',
-				displayOptions: { show: v2Only },
+				displayOptions: { show: v2Only, hide: notConvert },
 				options: [
 					{ name: 'Text', value: 'text' },
 					{
@@ -196,7 +246,7 @@ export class ClaudeCliBridge implements INodeType {
 				type: 'collection',
 				placeholder: 'Add Option',
 				default: {},
-				displayOptions: { show: v2Only },
+				displayOptions: { show: v2Only, hide: notConvert },
 				options: [
 					{
 						displayName: 'System Prompt',
@@ -278,7 +328,15 @@ export class ClaudeCliBridge implements INodeType {
 						name: 'gmPath',
 						type: 'string',
 						default: 'gm',
-						description: 'GraphicsMagick is tried first for HEIC/AVIF conversion if it is installed; otherwise the built-in converter is used',
+						description: 'GraphicsMagick is tried only when the built-in converter cannot read a HEIC/AVIF file, and only if it is installed',
+					},
+					{
+						displayName: 'Output Converted JPEG',
+						name: 'outputJpeg',
+						type: 'boolean',
+						default: false,
+						description:
+							'Whether to replace a HEIC/AVIF attachment in the output with the JPEG that Claude saw, so later nodes can use it. Off: the output keeps the original file. Needs Keep Binary Data.',
 					},
 					{
 						displayName: 'Max Turns',
@@ -316,6 +374,7 @@ export class ClaudeCliBridge implements INodeType {
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
 		const typeVersion = this.getNode().typeVersion;
 		if (typeVersion < 2) return executeV1.call(this);
+		if (this.getNodeParameter('operation', 0, 'ask') === 'convertToJpeg') return executeConvert.call(this);
 		return executeV2.call(this);
 	}
 }
@@ -365,6 +424,42 @@ async function executeV1(this: IExecuteFunctions): Promise<INodeExecutionData[][
 	return [returnData];
 }
 
+async function executeConvert(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+	const items = this.getInputData();
+	const returnData: INodeExecutionData[] = [];
+	for (let i = 0; i < items.length; i++) {
+		try {
+			const fields = splitFields(this.getNodeParameter('convertFields', i, 'data'));
+			if (fields.length === 0) throw new ConfigError('No binary field given');
+			const quality = Math.max(1, Math.min(100, Math.round(Number(this.getNodeParameter('jpegQuality', i, 90)) || 90)));
+			const binary = { ...(items[i].binary || {}) };
+			for (const field of fields) {
+				const meta = binary[field];
+				if (!meta) {
+					throw new ConfigError(`Binary field "${field}" not found (item has: ${Object.keys(binary).join(', ') || 'none'})`);
+				}
+				const buf = await this.helpers.getBinaryDataBuffer(i, field);
+				const s = sniff(buf, meta.mimeType);
+				if (s.kind !== 'image') throw new AttachmentError(`Binary field "${field}" is not an image (${s.mediaType})`);
+				if (buf.length > MAX_IMAGE_BYTES) throw new AttachmentError(`Binary field "${field}" is larger than 32 MB`);
+				const from = s.convertFrom ?? s.mediaType.slice('image/'.length);
+				if (from === 'jpeg') continue;
+				const jpg = await convertToJpeg(buf, from as ConvertibleFormat, 'gm', 60000, quality);
+				binary[field] = await this.helpers.prepareBinaryData(jpg, jpegName(meta.fileName), 'image/jpeg');
+			}
+			returnData.push({ json: items[i].json, binary, pairedItem: { item: i } });
+		} catch (error) {
+			const message = (error as Error).message;
+			if (this.continueOnFail()) {
+				returnData.push({ json: { ...items[i].json, error: message }, ...(items[i].binary ? { binary: items[i].binary } : {}), pairedItem: { item: i } });
+				continue;
+			}
+			throw new Error(message + itemLabel(i, items.length));
+		}
+	}
+	return [returnData];
+}
+
 async function executeV2(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
 	const items = this.getInputData();
 	const returnData: INodeExecutionData[] = [];
@@ -378,9 +473,10 @@ async function executeV2(this: IExecuteFunctions): Promise<INodeExecutionData[][
 		const keepBinary = options.keepBinary !== false;
 		const base = (json: IDataObject): INodeExecutionData => ({
 			json,
-			...(keepBinary && items[i].binary ? { binary: items[i].binary } : {}),
+			...(keepBinary && items[i].binary ? { binary: { ...items[i].binary, ...converted } } : {}),
 			pairedItem: { item: i },
 		});
+		const converted: NonNullable<INodeExecutionData['binary']> = {};
 		let output = '';
 		let attempts = 0;
 		const attachments: AttachmentInfo[] = [];
@@ -397,10 +493,7 @@ async function executeV2(this: IExecuteFunctions): Promise<INodeExecutionData[][
 				const fields =
 					mode === 'all'
 						? available
-						: String(this.getNodeParameter('binaryFields', i, 'data'))
-								.split(',')
-								.map((s) => s.trim())
-								.filter(Boolean);
+						: splitFields(this.getNodeParameter('binaryFields', i, 'data'));
 				if (fields.length === 0) {
 					throw new ConfigError('No binary data to attach on this item');
 				}
@@ -422,6 +515,9 @@ async function executeV2(this: IExecuteFunctions): Promise<INodeExecutionData[][
 						convertedFrom = s.convertFrom;
 						buf = await convertToJpeg(buf, s.convertFrom, gmPath, 60000);
 						s = { kind: 'image', mediaType: 'image/jpeg' };
+						if (options.outputJpeg === true && keepBinary) {
+							converted[field] = await this.helpers.prepareBinaryData(buf, jpegName(meta.fileName), 'image/jpeg');
+						}
 					}
 					content.push(toContentBlock(buf, s, meta.fileName));
 					attachments.push({ field, fileName: meta.fileName, kind: s.kind, mediaType: s.mediaType, bytes: buf.length, ...(convertedFrom ? { convertedFrom } : {}) });

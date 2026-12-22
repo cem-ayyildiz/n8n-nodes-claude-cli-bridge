@@ -70,37 +70,47 @@ export function sniff(buf: Buffer, declaredMime?: string): SniffResult {
 	);
 }
 
+export type ConvertibleFormat = 'heic' | 'avif' | 'png' | 'webp' | 'gif';
+
 // iPhones save photos as HEIC, and the Messages API does not take HEIC or
-// AVIF. Two converters: GraphicsMagick when the host has it (the n8n 2.x Docker
-// image does), else the ImageMagick WebAssembly build in dist/vendor. The n8n
-// 3.x image dropped GraphicsMagick, so there the built-in one does the work.
-export async function convertToJpeg(buf: Buffer, from: 'heic' | 'avif', gmPath: string, timeoutMs: number): Promise<Buffer> {
-	let gmError: string;
+// AVIF. The ImageMagick WebAssembly build in dist/vendor converts them, the
+// same way on every host. GraphicsMagick is only a second try for a file the
+// built-in converter cannot read; the n8n 3.x image does not have it.
+export async function convertToJpeg(buf: Buffer, from: ConvertibleFormat, gmPath: string, timeoutMs: number, quality = 90): Promise<Buffer> {
+	let builtinError: string;
 	try {
-		return await convertWithGm(buf, from, gmPath, timeoutMs);
+		return await convertBuiltin(buf, from, timeoutMs, quality);
 	} catch (e) {
-		gmError = (e as Error).message;
+		builtinError = (e as Error).message;
 	}
 	try {
-		return await runToJpeg(process.execPath, [path.join(__dirname, 'heicWorker.js'), from], timeoutMs, buf, {});
+		return await convertWithGm(buf, from, gmPath, timeoutMs, quality);
 	} catch (e) {
 		throw new AttachmentError(
 			`Could not convert the ${from.toUpperCase()} image to JPEG; the file may be damaged. ` +
-				`Built-in converter: ${(e as Error).message}. GraphicsMagick ("${gmPath}"): ${gmError}.`,
+				`Built-in converter: ${builtinError}. GraphicsMagick ("${gmPath}"): ${(e as Error).message}.`,
 		);
 	}
+}
+
+export function convertBuiltin(buf: Buffer, from: ConvertibleFormat, timeoutMs: number, quality = 90): Promise<Buffer> {
+	return runToJpeg(process.execPath, [path.join(__dirname, 'jpegWorker.js'), from, String(quality)], timeoutMs, buf, {});
 }
 
 // GraphicsMagick's HEIF reader cannot read from a pipe ("Memory allocation
 // failed" on stdin, GraphicsMagick 1.3.47), so the image goes to a private temp
 // directory that is removed right after; the JPEG comes back on stdout.
-// -auto-orient applies the rotation that HEIC photos rely on.
-async function convertWithGm(buf: Buffer, from: string, gmPath: string, timeoutMs: number): Promise<Buffer> {
+// No -auto-orient for HEIC/AVIF: the reader already turns the pixels but leaves
+// the EXIF orientation in place, so -auto-orient would turn the photo a second
+// time. The EXIF block is dropped for the same reason: a viewer would do it.
+export async function convertWithGm(buf: Buffer, from: ConvertibleFormat, gmPath: string, timeoutMs: number, quality = 90): Promise<Buffer> {
+	const heif = from === 'heic' || from === 'avif';
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-cli-bridge-'));
 	try {
 		const file = path.join(dir, `input.${from}`);
 		await fs.writeFile(file, buf, { mode: 0o600 });
-		return await runToJpeg(gmPath, ['convert', `${from}:${file}`, '-auto-orient', '-quality', '90', 'jpeg:-'], timeoutMs);
+		const args = ['convert', `${from}:${file}[0]`, ...(heif ? [] : ['-auto-orient', '-background', 'white', '-flatten']), '+profile', 'exif'];
+		return await runToJpeg(gmPath, [...args, '-quality', String(quality), 'jpeg:-'], timeoutMs);
 	} finally {
 		await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
 	}

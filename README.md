@@ -73,9 +73,9 @@ Without it you cannot install the node from the UI, and n8n's [3.0 notes](https:
 |---|---|
 | 2.50.17 | tested |
 | 3.6.8, 3.7.4 | tested |
-| 3.8.0 (beta) | tested |
+| 3.8.0 (beta) | tested with 1.1.0 |
 
-The test ([`test/n8n/smoke.sh`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/test/n8n/smoke.sh)) installs the packed node into the official image and runs text, JSON, JPEG, PDF, HEIC and AVIF through a workflow, with a stand-in for the `claude` CLI. CI repeats it on every change for 2.50.17, 3.6.8 and `latest`.
+The test ([`test/n8n/smoke.sh`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/test/n8n/smoke.sh)) installs the packed node into the official image and runs text, JSON, JPEG, PDF, HEIC, AVIF and the JPEG conversion through a workflow, with a stand-in for the `claude` CLI. It also checks that turned photos come out the right way up. CI repeats it on every change for 2.50.17, 3.6.8 and `latest`.
 
 ### Requirements
 
@@ -99,6 +99,8 @@ The test ([`test/n8n/smoke.sh`](https://github.com/cem-ayyildiz/n8n-nodes-claude
 
 ### Version 2
 
+Two operations: **Ask Claude** (default, described below) and **Convert Image to JPEG**.
+
 | Field | Description |
 |---|---|
 | Prompt | The instruction. Attachments are sent before it in the same message. |
@@ -109,7 +111,8 @@ The test ([`test/n8n/smoke.sh`](https://github.com/cem-ayyildiz/n8n-nodes-claude
 | Options → Tools | `None (Pure Model Call)` (default) or `CLI Defaults` |
 | Options → Effort | `--effort`: CLI default, low, medium, high, xhigh or max. Higher is slower and uses more quota |
 | Options → Retries / Retry Wait (ms) | Run the CLI again (up to 5 times, default 0) when it fails or, with Response Format = JSON, when the answer is not valid JSON. Works with *Continue On Fail* too, which n8n's own *Retry On Fail* does not. File and setup errors are not retried |
-| Options → Convert HEIC/AVIF / GraphicsMagick Path | Convert HEIC/HEIF/AVIF attachments to JPEG (default on). GraphicsMagick is used if it is installed (default path `gm`), otherwise the built-in converter |
+| Options → Convert HEIC/AVIF / GraphicsMagick Path | Convert HEIC/HEIF/AVIF attachments to JPEG (default on) with the built-in converter. GraphicsMagick (default path `gm`) is only tried for a file the built-in one cannot read |
+| Options → Output Converted JPEG | Replace a HEIC/AVIF attachment in the output with the JPEG that Claude saw (default off: the output keeps the original file) |
 | Options → Max Turns, Timeout, Working Directory, Keep Binary Data | as named |
 
 **Attachments.** The type is detected from the file bytes, not the declared mime type (mobile/web uploads often label every file `image/jpeg`, a PDF included):
@@ -120,6 +123,8 @@ The test ([`test/n8n/smoke.sh`](https://github.com/cem-ayyildiz/n8n-nodes-claude
 | PDF | document block (Claude sees the pages). Bytes before the `%PDF-` header (allowed in the first 1 KB) are dropped; the API cannot read the file with them. | 32 MB |
 | `text/*`, JSON, CSV, XML, YAML (by declared mime) | text document block | 2 MB |
 | HEIC / HEIF / AVIF | converted to JPEG (the photo's rotation is applied), then an image block. With conversion off, the item fails with a message saying so | 32 MB |
+
+**Convert Image to JPEG** turns HEIC, AVIF, PNG, WEBP or GIF images on the item into JPEG for the nodes that follow, for example to build a PDF or to send a photo to a service that does not take HEIC. It does not call Claude and needs no credential. The JPEG replaces the image under the same binary name, a JPEG is passed through unchanged, the item JSON is kept, and transparency becomes white. Fields: *Binary Fields* (comma-separated, default `data`) and *Quality* (default 90). It can take the place of an *Edit Image* node that only changes the format; n8n 3 removed Edit Image versions 1 and 1.1.
 
 **Tools = None** runs the CLI with `--tools "" --strict-mcp-config --setting-sources "" --disable-slash-commands`: no built-in tools, no MCP servers, no settings files (so no hooks), no skills. Without this the CLI inherits whatever its user configured; on a workstation with several MCP servers a one-line answer took 26 s instead of ~3 s.
 
@@ -243,6 +248,12 @@ The package has no npm dependencies. It ships the WebAssembly build of ImageMagi
 This is an independent community project, not made or endorsed by Anthropic or n8n.
 
 ## Changelog
+
+### 1.2.0
+- **Fixed: HEIC/AVIF photos could reach Claude turned.** On hosts with GraphicsMagick (the n8n 2.x image), a photo taken with the phone turned was rotated twice, in 1.0.0 and 1.1.0. If you send HEIC photos on n8n 2.x, update. The built-in converter is now used first everywhere, and tests cover every phone rotation.
+- New operation *Convert Image to JPEG* (HEIC, AVIF, PNG, WEBP, GIF): no Claude call, no credential.
+- New option *Output Converted JPEG*: pass the JPEG that Claude saw to the next nodes instead of the original HEIC/AVIF.
+- No change to existing workflows or credentials.
 
 ### 1.1.0
 - **Ready for n8n 3.x.** Tested in the official 2.50.17, 3.6.8, 3.7.4 and 3.8.0 (beta) images. CI now runs the node in real n8n images.
