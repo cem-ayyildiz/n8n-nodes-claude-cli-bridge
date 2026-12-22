@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-claude-cli-bridge",
-  "version": "1.0.1",
-  "description": "n8n community node for the locally-installed, subscription-authenticated Claude CLI that takes attachments: images and PDFs go to Claude as they are, so Claude reads the photo or the PDF pages itself. No Anthropic API key, no separate server.",
+  "version": "1.1.0",
+  "description": "n8n community node for the Claude CLI, for n8n 2.x and 3.x: use Claude in your workflows with your Claude subscription, no Anthropic API key. Takes attachments: images, iPhone HEIC photos and PDFs go to Claude as they are, and JSON comes back.",
   "keywords": [
     "n8n-community-node-package",
     "claude",
@@ -14,7 +14,16 @@
     "multimodal",
     "ocr",
     "document",
-    "heic"
+    "heic",
+    "n8n",
+    "n8n-node",
+    "n8n-v3",
+    "claude-cli",
+    "claude-subscription",
+    "llm",
+    "ai",
+    "receipt",
+    "invoice"
   ],
   "license": "MIT",
   "homepage": "https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge",
@@ -46,13 +55,14 @@
     ]
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-assets.js",
     "dev": "tsc --watch",
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {
+    "@imagemagick/magick-wasm": "0.0.47",
     "@types/node": "^20.14.0",
-    "n8n-workflow": "^1.60.0",
+    "n8n-workflow": "^3.7.2",
     "typescript": "^5.5.0"
   }
 }

@@ -1,0 +1,10 @@
+{
+	"node": "n8n-nodes-claude-cli-bridge.claudeCliBridge",
+	"nodeVersion": "2",
+	"codexVersion": "1.0",
+	"categories": ["AI", "Utility"],
+	"alias": ["Claude", "Claude Code", "Anthropic", "LLM", "AI", "OCR", "Vision", "PDF", "Image", "HEIC", "Receipt", "Invoice"],
+	"resources": {
+		"primaryDocumentation": [{ "url": "https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge#readme" }]
+	}
+}

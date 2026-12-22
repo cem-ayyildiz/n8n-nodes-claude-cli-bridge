@@ -28,3 +28,21 @@ jobs:
             console.log(files.join('\n'));
             if (bad.length) { console.error('Unexpected files in the package:', bad); process.exit(1); }
           "
+
+  # The packed node in real n8n images, with a stand-in for the claude CLI.
+  n8n:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n8n: ['2.50.17', '3.6.8', 'latest']
+    name: n8n ${{ matrix.n8n }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: test/n8n/smoke.sh ${{ matrix.n8n }}

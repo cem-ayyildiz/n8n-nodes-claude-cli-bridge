@@ -1,0 +1,12 @@
+#!/usr/bin/env node
+// Stand-in for the claude CLI: answers with a list of what it was sent, so the
+// smoke test needs no Claude login and no network.
+let b = '';
+process.stdin.on('data', (d) => (b += d)).on('end', () => {
+	if (!process.argv.includes('stream-json')) return console.log('argv:' + process.argv.slice(2).join(' '));
+	const got = JSON.parse(b).message.content.map((c) =>
+		c.type === 'text' ? 'text:' + c.text : `${c.type}:${c.source.media_type}:${Buffer.from(c.source.data, 'base64').subarray(0, 3).toString('hex')}`,
+	);
+	console.log(JSON.stringify({ type: 'system', subtype: 'init', model: 'fake' }));
+	console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '```json\n' + JSON.stringify({ got }) + '\n```' }));
+});
