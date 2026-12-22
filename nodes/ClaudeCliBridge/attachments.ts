@@ -71,33 +71,49 @@ export function sniff(buf: Buffer, declaredMime?: string): SniffResult {
 }
 
 // iPhones save photos as HEIC, and the Messages API does not take HEIC or
-// AVIF. GraphicsMagick reads both through libheif and ships with the official
-// n8n Docker image (the Edit Image node uses it), so no npm dependency is
-// needed. Its HEIF reader cannot read from a pipe ("Memory allocation failed"
-// on stdin, GraphicsMagick 1.3.47), so the image goes to a private temp
+// AVIF. Two converters: GraphicsMagick when the host has it (the n8n 2.x Docker
+// image does), else the ImageMagick WebAssembly build in dist/vendor. The n8n
+// 3.x image dropped GraphicsMagick, so there the built-in one does the work.
+export async function convertToJpeg(buf: Buffer, from: 'heic' | 'avif', gmPath: string, timeoutMs: number): Promise<Buffer> {
+	let gmError: string;
+	try {
+		return await convertWithGm(buf, from, gmPath, timeoutMs);
+	} catch (e) {
+		gmError = (e as Error).message;
+	}
+	try {
+		return await runToJpeg(process.execPath, [path.join(__dirname, 'heicWorker.js'), from], timeoutMs, buf, {});
+	} catch (e) {
+		throw new AttachmentError(
+			`Could not convert the ${from.toUpperCase()} image to JPEG; the file may be damaged. ` +
+				`Built-in converter: ${(e as Error).message}. GraphicsMagick ("${gmPath}"): ${gmError}.`,
+		);
+	}
+}
+
+// GraphicsMagick's HEIF reader cannot read from a pipe ("Memory allocation
+// failed" on stdin, GraphicsMagick 1.3.47), so the image goes to a private temp
 // directory that is removed right after; the JPEG comes back on stdout.
 // -auto-orient applies the rotation that HEIC photos rely on.
-export async function convertToJpeg(buf: Buffer, from: 'heic' | 'avif', gmPath: string, timeoutMs: number): Promise<Buffer> {
+async function convertWithGm(buf: Buffer, from: string, gmPath: string, timeoutMs: number): Promise<Buffer> {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-cli-bridge-'));
 	try {
 		const file = path.join(dir, `input.${from}`);
 		await fs.writeFile(file, buf, { mode: 0o600 });
-		return await runGm(gmPath, ['convert', `${from}:${file}`, '-auto-orient', '-quality', '90', 'jpeg:-'], from, timeoutMs);
+		return await runToJpeg(gmPath, ['convert', `${from}:${file}`, '-auto-orient', '-quality', '90', 'jpeg:-'], timeoutMs);
 	} finally {
 		await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
 	}
 }
 
-function runGm(gmPath: string, args: string[], from: string, timeoutMs: number): Promise<Buffer> {
+function runToJpeg(cmd: string, args: string[], timeoutMs: number, input?: Buffer, env?: NodeJS.ProcessEnv): Promise<Buffer> {
 	return new Promise((resolve, reject) => {
-		const fail = (why: string) =>
-			reject(
-				new AttachmentError(
-					`Could not convert the ${from.toUpperCase()} image to JPEG with GraphicsMagick ("${gmPath}"): ${why}. ` +
-						'Install GraphicsMagick with HEIF support on the n8n host, or convert the image before this node (e.g. Edit Image node).',
-				),
-			);
-		const child = spawn(gmPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+		const fail = (why: string) => reject(new Error(why));
+		const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], ...(env ? { env } : {}) });
+		child.stdin.on('error', () => {
+			/* the close handler reports the real failure */
+		});
+		child.stdin.end(input);
 		const out: Buffer[] = [];
 		let err = '';
 		let done = false;
@@ -115,7 +131,7 @@ function runGm(gmPath: string, args: string[], from: string, timeoutMs: number):
 			if (done) return;
 			done = true;
 			clearTimeout(timer);
-			fail(e.code === 'ENOENT' ? 'gm is not installed or not on PATH' : e.message);
+			fail(e.code === 'ENOENT' ? 'not installed or not on PATH' : e.message);
 		});
 		child.on('close', (code) => {
 			if (done) return;

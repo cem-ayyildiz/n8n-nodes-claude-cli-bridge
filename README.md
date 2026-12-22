@@ -1,10 +1,16 @@
 # n8n-nodes-claude-cli-bridge
 
-n8n community node that calls the locally-installed, subscription-authenticated `claude` CLI directly from inside the n8n process — no Anthropic API key, no separate server to run.
+[![npm](https://img.shields.io/npm/v/n8n-nodes-claude-cli-bridge)](https://www.npmjs.com/package/n8n-nodes-claude-cli-bridge)
+[![downloads](https://img.shields.io/npm/dm/n8n-nodes-claude-cli-bridge)](https://www.npmjs.com/package/n8n-nodes-claude-cli-bridge)
+[![CI](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/actions/workflows/ci.yml)
+
+**Use Claude in n8n with your Claude subscription instead of an API key.** This community node runs the `claude` CLI (Claude Code) you are already logged in to, from inside n8n. There is no separate server to run.
+
+**Ready for n8n 3.** Every change is tested in the official n8n Docker images, 2.x and 3.x. Moving from 2.x needs no change to your workflows; see [n8n 3.x](#n8n-3x) for the one setting to check.
 
 **It takes attachments.** Images (JPEG, PNG, GIF, WEBP, and HEIC/AVIF phone photos, converted to JPEG on the way), PDFs and text files on the incoming item go to Claude as they are. Claude reads the photo or the PDF pages itself, not an OCR result or a `pdftotext` extraction, so a receipt, an invoice or a scanned form can be read in one step:
 
-| Without attachments | With this node |
+| OCR first | With this node |
 |---|---|
 | file → OCR → text → Claude | file → Claude |
 | Claude sees only what the OCR kept | Claude sees the page itself, layout included |
@@ -22,7 +28,7 @@ Three ready-to-import workflows are in [`examples/`](https://github.com/cem-ayyi
 | [Telegram receipt → Google Sheets](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/telegram-receipt-to-sheets.json) | Send a receipt or an invoice to your bot as a photo, an iPhone HEIC file or a PDF. It becomes a row (date, vendor, total, VAT per rate, category) and the bot replies with what it saved. | Telegram bot, Google Sheets |
 | [Gmail PDF invoices → Sheets + Drive archive](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/gmail-invoices-to-sheets-and-drive.json) | Every PDF invoice that arrives under a Gmail label is filed in Drive as `2026-11-28_Vendor_INV-123.pdf` and added to a sheet with a link to the file. Several invoices in one email are read one by one; logos and other attachments are skipped. | Gmail, Google Drive, Google Sheets |
 
-To import one, open the file on GitHub, click *Raw*, copy the URL, and in n8n use **Workflows → Import from URL** (or download the file and use **Import from File**). Then pick your credentials in the nodes the setup note lists. Two sample files to try them with: [`sample-receipt.jpg`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/sample-receipt.jpg) and [`sample-invoice.pdf`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/sample-invoice.pdf) (made-up data).
+To import one, open the file on GitHub, click *Raw*, copy everything, and paste it onto an empty n8n canvas (Ctrl/Cmd+V). You can also download the file and import it from the editor menu. Then pick your credentials in the nodes the setup note lists. Two sample files to try them with: [`sample-receipt.jpg`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/sample-receipt.jpg) and [`sample-invoice.pdf`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/sample-invoice.pdf) (made-up data).
 
 The examples come with safe defaults; keep them when you adapt a workflow:
 
@@ -53,11 +59,29 @@ npm install n8n-nodes-claude-cli-bridge
 
 Or via the n8n UI: **Settings → Community Nodes → Install** → `n8n-nodes-claude-cli-bridge`.
 
+### n8n 3.x
+
+n8n 3.0 turned unverified community nodes off by default, and this node cannot be verified (see Requirements). Set this on the n8n container before you upgrade or install:
+
+```
+N8N_UNVERIFIED_PACKAGES_ENABLED=true
+```
+
+Without it you cannot install the node from the UI, and n8n's [3.0 notes](https://docs.n8n.io/changelog/v30-breaking-changes) say that installed unverified nodes stop loading.
+
+| n8n | Status |
+|---|---|
+| 2.50.17 | tested |
+| 3.6.8, 3.7.4 | tested |
+| 3.8.0 (beta) | tested |
+
+The test ([`test/n8n/smoke.sh`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/test/n8n/smoke.sh)) installs the packed node into the official image and runs text, JSON, JPEG, PDF, HEIC and AVIF through a workflow, with a stand-in for the `claude` CLI. CI repeats it on every change for 2.50.17, 3.6.8 and `latest`.
+
 ### Requirements
 
 - Self-hosted n8n with community nodes enabled. The node runs a program on the n8n host, so it is for self-hosted use only and cannot become an n8n-verified node.
 - The `claude` CLI (Claude Code) on the machine or container that runs n8n, logged in with a Claude subscription, or given a token from `claude setup-token` (credential field *OAuth Token*, or `CLAUDE_CODE_OAUTH_TOKEN` on the n8n process).
-- For HEIC/AVIF attachments: GraphicsMagick (`gm`) with HEIF support. The official n8n Docker image includes it (the Edit Image node uses it); everything else works without it.
+- Nothing extra for HEIC/AVIF attachments: the converter is built in.
 - Node version 2 needs a CLI that accepts `--input-format stream-json`, `--strict-mcp-config`, `--setting-sources` and `--disable-slash-commands`. Tested with Claude Code 2.1.301 and 2.1.304. Version 1 only needs `claude -p`.
 
 **Security.** The CLI runs with the permissions of the n8n process. With *Tools = None* (the default) it is a pure model call: no built-in tools, MCP servers, settings files, hooks or skills. *CLI Defaults* gives the model whatever the CLI user has configured, including tools that read and write files or run commands, so use it only with prompts you trust. Treat an attached file like a prompt: a PDF or a photo from someone else can contain text written to steer the model, so keep *Tools = None* for files you did not create, and check the answer before it drives anything important.
@@ -85,7 +109,7 @@ Or via the n8n UI: **Settings → Community Nodes → Install** → `n8n-nodes-c
 | Options → Tools | `None (Pure Model Call)` (default) or `CLI Defaults` |
 | Options → Effort | `--effort`: CLI default, low, medium, high, xhigh or max. Higher is slower and uses more quota |
 | Options → Retries / Retry Wait (ms) | Run the CLI again (up to 5 times, default 0) when it fails or, with Response Format = JSON, when the answer is not valid JSON. Works with *Continue On Fail* too, which n8n's own *Retry On Fail* does not. File and setup errors are not retried |
-| Options → Convert HEIC/AVIF / GraphicsMagick Path | Convert HEIC/HEIF/AVIF attachments to JPEG with `gm` (default on, path `gm`) |
+| Options → Convert HEIC/AVIF / GraphicsMagick Path | Convert HEIC/HEIF/AVIF attachments to JPEG (default on). GraphicsMagick is used if it is installed (default path `gm`), otherwise the built-in converter |
 | Options → Max Turns, Timeout, Working Directory, Keep Binary Data | as named |
 
 **Attachments.** The type is detected from the file bytes, not the declared mime type (mobile/web uploads often label every file `image/jpeg`, a PDF included):
@@ -95,7 +119,7 @@ Or via the n8n UI: **Settings → Community Nodes → Install** → `n8n-nodes-c
 | JPEG, PNG, GIF, WEBP | image block (the CLI downsizes large images itself; tested up to 29 MB) | 32 MB per image |
 | PDF | document block (Claude sees the pages). Bytes before the `%PDF-` header (allowed in the first 1 KB) are dropped; the API cannot read the file with them. | 32 MB |
 | `text/*`, JSON, CSV, XML, YAML (by declared mime) | text document block | 2 MB |
-| HEIC / HEIF / AVIF | converted to JPEG with GraphicsMagick (rotation from the HEIF container applied), then an image block. Without `gm`, or with conversion off, the item fails with a message saying so | 32 MB |
+| HEIC / HEIF / AVIF | converted to JPEG (the photo's rotation is applied), then an image block. With conversion off, the item fails with a message saying so | 32 MB |
 
 **Tools = None** runs the CLI with `--tools "" --strict-mcp-config --setting-sources "" --disable-slash-commands`: no built-in tools, no MCP servers, no settings files (so no hooks), no skills. Without this the CLI inherits whatever its user configured; on a workstation with several MCP servers a one-line answer took 26 s instead of ~3 s.
 
@@ -130,14 +154,13 @@ The setup that actually works: **install the CLI natively inside the container**
 FROM n8nio/n8n:latest
 USER root
 RUN npm install -g @anthropic-ai/claude-code
-RUN ln -s $(npm config get prefix)/bin/claude /usr/local/bin/claude
 USER node
 ```
 
 Notes on each line:
 - **`FROM n8nio/n8n:latest`** — use the plain Docker Hub path, not `docker.n8n.io/n8nio/n8n:latest`. The `docker.n8n.io` mirror is still backed by Docker Hub's anonymous pull quota and hits `429 Too Many Requests` far more easily on shared-IP VPS hosts. If you still hit the rate limit, `docker login` first — authenticated pulls get a much higher quota.
 - **`npm install -g @anthropic-ai/claude-code`** — `npm` automatically resolves the correct platform build (e.g. `@anthropic-ai/claude-code-linux-arm64-musl`), so this works natively inside Alpine without any host binary involved.
-- **The `ln -s` line is required.** The official n8n image installs Node.js to a custom path (e.g. `/opt/nodejs/node-v24.15.0/`), not the standard `/usr/local`. `npm install -g` puts the `claude` binary in that custom path's `bin/`, which isn't necessarily resolved by every shell/PATH context the container or n8n's Execute Command node uses. Symlinking it into `/usr/local/bin` (which the image does keep on `PATH`) makes plain `claude` resolve everywhere reliably. Without this, `which claude` returns nothing even though the install succeeded — check with `npm list -g --depth=0` and look for the `@anthropic-ai/claude-code` line's containing prefix if you ever need to re-locate it manually.
+- Earlier versions of this README had an `ln -s ... /usr/local/bin/claude` line here. Remove it if you copied it: current n8n images already install `claude` into `/usr/local/bin`, and the line stops the build with `File exists`.
 
 ### 2. docker-compose.yml
 
@@ -148,7 +171,7 @@ services:
       context: .                # wherever the Dockerfile above lives
       dockerfile: Dockerfile
     environment:
-      - N8N_COMMUNITY_NODES_ENABLED=true
+      - N8N_UNVERIFIED_PACKAGES_ENABLED=true   # required on n8n 3.x
       - DISABLE_AUTOUPDATER=1    # see note below
       # ... your other n8n env vars
     volumes:
@@ -213,7 +236,20 @@ Instead of the interactive login in step 5 you can create a long-lived token wit
 
 That's it — the node now runs fully self-contained inside the n8n container, authenticated against your Claude subscription, with no host dependency and no separate server.
 
+## Third-party software
+
+The package has no npm dependencies. It ships the WebAssembly build of ImageMagick from [`@imagemagick/magick-wasm`](https://github.com/dlemstra/magick-wasm) (Apache-2.0) in `dist/vendor`, with its LICENSE and NOTICE files, for HEIC/AVIF conversion.
+
+This is an independent community project, not made or endorsed by Anthropic or n8n.
+
 ## Changelog
+
+### 1.1.0
+- **Ready for n8n 3.x.** Tested in the official 2.50.17, 3.6.8, 3.7.4 and 3.8.0 (beta) images. CI now runs the node in real n8n images.
+- **HEIC/AVIF works without GraphicsMagick.** The n8n 3.x image no longer includes `gm`, so iPhone photos failed there. A converter is now built in and is used when `gm` is missing or fails. The download grows to about 6 MB because of it; there are still no npm dependencies.
+- README: the Dockerfile builds on current n8n images again (the `ln -s` line failed with `File exists`), and the n8n 3.x setting for community nodes is documented.
+- The node has its own icon and is found in the nodes panel by words such as OCR, vision, PDF, HEIC and receipt.
+- No change to existing workflows or credentials.
 
 ### 1.0.1
 - Example workflows in `examples/`: a document upload form, Telegram receipts to Google Sheets, and Gmail PDF invoices to Google Sheets with a Drive archive. Sample receipt and invoice to try them with.

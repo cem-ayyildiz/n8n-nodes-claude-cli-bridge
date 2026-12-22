@@ -90,7 +90,7 @@ export class ClaudeCliBridge implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Claude CLI',
 		name: 'claudeCliBridge',
-		icon: 'fa:robot',
+		icon: 'file:claudeCliBridge.svg',
 		group: ['transform'],
 		version: [1, 2],
 		defaultVersion: 2,
@@ -271,14 +271,14 @@ export class ClaudeCliBridge implements INodeType {
 						type: 'boolean',
 						default: true,
 						description:
-							'Whether to convert HEIC/HEIF/AVIF attachments (iPhone photos) to JPEG with GraphicsMagick before sending them. Claude does not accept these formats. The official n8n Docker image includes GraphicsMagick.',
+							'Whether to convert HEIC/HEIF/AVIF attachments (iPhone photos) to JPEG before sending them. Claude does not accept these formats. Nothing to install: the converter is built in.',
 					},
 					{
 						displayName: 'GraphicsMagick Path',
 						name: 'gmPath',
 						type: 'string',
 						default: 'gm',
-						description: 'The gm binary used for HEIC/AVIF conversion',
+						description: 'GraphicsMagick is tried first for HEIC/AVIF conversion if it is installed; otherwise the built-in converter is used',
 					},
 					{
 						displayName: 'Max Turns',
