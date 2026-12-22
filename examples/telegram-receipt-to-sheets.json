@@ -3,8 +3,8 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Telegram receipt → Google Sheets\n\nSend a receipt or an invoice to your Telegram bot as a photo or a file (JPEG, PNG, iPhone HEIC, PDF). **n8n-nodes-claude-cli-bridge** reads it with your Claude subscription (no API key) and adds a row to Google Sheets.\n\n### Setup\n1. Create a bot with @BotFather and add its token as a *Telegram* credential.\n2. **Telegram Trigger → Restrict to User IDs**: replace `REPLACE_WITH_YOUR_TELEGRAM_USER_ID` with your numeric user ID (ask @userinfobot). Several people: comma-separated.\n3. **Claude CLI**: pick your *Claude CLI* credential.\n4. Create a Google Sheet with a tab named `Expenses` and this header row:\n   `Date | Time | Vendor | Receipt No | Category | Currency | Total | VAT Total | VAT Breakdown | Sent By | Read At`\n5. **Save to Sheet**: pick your Google credential and paste the sheet URL.\n6. Activate the workflow and send a receipt to the bot.\n\n### Security\n- Anyone can find and message a Telegram bot. The user ID restriction is what stops strangers from spending your Claude subscription and writing to your sheet. Do not leave it empty.\n- **Claude CLI → Options → Tools** is *None*: Claude cannot run commands or read files, even if a document contains instructions.\n- **Save to Sheet → Cell Format** is *RAW*: text read off a receipt is never run as a spreadsheet formula.\n- Text from the document is HTML-escaped before it goes into a Telegram reply.",
-        "height": 700,
+        "content": "## Telegram receipt → Google Sheets\n\nSend a receipt or an invoice to your Telegram bot as a photo or a file (JPEG, PNG, iPhone HEIC, PDF). **n8n-nodes-claude-cli-bridge** reads it with your Claude subscription (no API key) and adds a row to Google Sheets.\n\n### Setup\n1. Create a bot with @BotFather and add its token as a *Telegram* credential.\n2. **Telegram Trigger → Restrict to User IDs**: replace `REPLACE_WITH_YOUR_TELEGRAM_USER_ID` with your numeric user ID (ask @userinfobot). Several people: comma-separated.\n3. **Claude CLI**: pick your *Claude CLI* credential.\n4. Create a Google Sheet with a tab named `Expenses` and this header row:\n   `Date | Time | Vendor | Receipt No | Category | Currency | Total | VAT Total | VAT Breakdown | Sent By | Read At | Missing`\n5. **Save to Sheet**: pick your Google credential and paste the sheet URL.\n6. Activate the workflow and send a receipt to the bot.\n\n### Values Claude could not read\nThey stay empty, the **Missing** column names them (`Date, Total`), and the bot replies ⚠️ with the same list while you still have the receipt. Fill in the cells, then clear **Missing**. A filter on that column shows what is left before month end.\n\n### Security\n- Anyone can find and message a Telegram bot. The user ID restriction is what stops strangers from spending your Claude subscription and writing to your sheet. Do not leave it empty.\n- **Claude CLI → Options → Tools** is *None*: Claude cannot run commands or read files, even if a document contains instructions.\n- **Save to Sheet → Cell Format** is *RAW*: text read off a receipt is never run as a spreadsheet formula.\n- Text from the document is HTML-escaped before it goes into a Telegram reply.",
+        "height": 840,
         "width": 520,
         "color": 4
       },
@@ -94,7 +94,7 @@
     },
     {
       "parameters": {
-        "prompt": "Read the attached receipt or invoice (a photo, a scan or a PDF).\n\nReply with one JSON object and nothing else:\n{\n  \"isReceipt\": true if this is a receipt or an invoice, otherwise false,\n  \"vendor\": \"seller name\",\n  \"date\": \"YYYY-MM-DD\",\n  \"time\": \"HH:MM\",\n  \"receiptNumber\": \"receipt or invoice number as printed, as text\",\n  \"category\": one of \"Fuel\", \"Meals\", \"Groceries\", \"Travel\", \"Lodging\", \"Office\", \"Utilities\", \"Other\",\n  \"currency\": \"ISO 4217 code, e.g. EUR, USD, TRY\",\n  \"total\": total including VAT, as a number,\n  \"vat\": [{ \"rate\": VAT rate in percent, as a number, \"amount\": VAT amount, as a number }]\n}\nUse null for anything you cannot read. Do not guess. Never write out a full card number.",
+        "prompt": "Read the attached receipt or invoice (a photo, a scan or a PDF).\n\nReply with one JSON object and nothing else:\n{\n  \"isReceipt\": true if this is a receipt or an invoice, otherwise false,\n  \"vendor\": \"seller name\",\n  \"date\": \"YYYY-MM-DD\",\n  \"time\": \"HH:MM\",\n  \"receiptNumber\": \"receipt or invoice number as printed, as text\",\n  \"category\": one of \"Fuel\", \"Meals\", \"Groceries\", \"Travel\", \"Lodging\", \"Office\", \"Utilities\", \"Other\",\n  \"currency\": \"ISO 4217 code, e.g. EUR, USD, TRY\",\n  \"total\": total including VAT, as a number,\n  \"vat\": [{ \"rate\": VAT rate in percent, as a number, \"amount\": VAT amount, as a number }]\n}\nUse null for anything you cannot read. For \"vat\": a VAT line whose amount you cannot read gets \"amount\": null; if the document has no VAT line at all, use an empty list [], not null. Do not guess. Never write out a full card number.",
         "attachmentMode": "selected",
         "binaryFields": "data",
         "responseFormat": "json",
@@ -199,13 +199,13 @@
             {
               "id": "7e1a2b3c-0000-4000-8000-000000000007-7",
               "name": "VAT Total",
-              "value": "={{ Math.round(($json.data.vat || []).reduce((s, v) => s + (Number(v.amount) || 0), 0) * 100) / 100 }}",
+              "value": "={{ (!Array.isArray($json.data.vat) || $json.data.vat.some(v => (v.amount ?? '') === '')) ? null : Math.round(($json.data.vat || []).reduce((s, v) => s + (Number(v.amount) || 0), 0) * 100) / 100 }}",
               "type": "number"
             },
             {
               "id": "7e1a2b3c-0000-4000-8000-000000000007-8",
               "name": "VAT Breakdown",
-              "value": "={{ ($json.data.vat || []).map(v => v.rate + '%: ' + v.amount).join('; ') }}",
+              "value": "={{ ($json.data.vat || []).map(v => (v.rate ?? '?') + '%: ' + (v.amount ?? '?')).join('; ') }}",
               "type": "string"
             },
             {
@@ -218,6 +218,12 @@
               "id": "7e1a2b3c-0000-4000-8000-000000000007-10",
               "name": "Read At",
               "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "7e1a2b3c-0000-4000-8000-000000000007-11",
+              "name": "Missing",
+              "value": "={{ [['Date', $json.data.date], ['Vendor', $json.data.vendor], ['Currency', $json.data.currency], ['Total', $json.data.total], ['VAT', (!Array.isArray($json.data.vat) || $json.data.vat.some(v => (v.amount ?? '') === '')) ? null : 'ok']].filter(f => (f[1] ?? '') === '').map(f => f[0]).join(', ') }}",
               "type": "string"
             }
           ]
@@ -271,7 +277,7 @@
     {
       "parameters": {
         "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
-        "text": "={{ '✅ Saved: ' + String($('Row').item.json.Vendor).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + ' · ' + String($('Row').item.json.Total).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + ' ' + String($('Row').item.json.Currency).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + ' · ' + String($('Row').item.json.Date).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "text": "={{ ($('Row').item.json.Missing ? '⚠️ Saved, but I could not read: ' + $('Row').item.json.Missing + '. Please fill it in the sheet.\\n' : '✅ Saved: ') + [$('Row').item.json.Vendor, [$('Row').item.json.Total, $('Row').item.json.Currency].filter(v => (v ?? '') !== '').join(' '), $('Row').item.json.Date].filter(v => (v ?? '') !== '').map(v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')).join(' · ') }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML",
