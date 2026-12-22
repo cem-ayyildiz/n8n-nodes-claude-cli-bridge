@@ -35,6 +35,7 @@ The examples come with safe defaults; keep them when you adapt a workflow:
 - **Who can start it.** The form requires an n8n login (*n8n User Auth*). The Telegram trigger only accepts the user IDs you enter, and it accepts nobody until you replace the placeholder. The Gmail trigger only reads mail with the `invoices` label. Without these limits, anyone who finds the form, the bot or your address can spend your Claude subscription and write to your sheet.
 - **Tools = None** on every Claude CLI node: a document that contains instructions cannot make Claude run commands or read files.
 - **Cell Format = RAW** on every Google Sheets node: a vendor name such as `=IMPORTXML(...)` is stored as text, not run as a formula.
+- **Values Claude cannot read** stay empty and are named in the sheet's *Missing* column (for example `Date, Total`); the Telegram bot also replies ⚠️ with the same list. Filter on that column to find rows that still need a value.
 - Text read off a document is HTML-escaped before it goes into a result page or a Telegram reply, and the Drive file name is built from letters, digits, `.`, `_` and `-` only.
 
 ## Why
