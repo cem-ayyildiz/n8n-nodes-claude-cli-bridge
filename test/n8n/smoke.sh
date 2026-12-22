@@ -7,7 +7,8 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf "$work" 2>/dev/null || true' EXIT
 mkdir -p "$work/home/nodes" "$work/files"
-cp examples/sample-receipt.jpg examples/sample-invoice.pdf test/n8n/files/* test/n8n/fake-claude test/n8n/check.js "$work/files/"
+cp examples/sample-receipt.jpg examples/sample-invoice.pdf test/n8n/files/receipt.* test/n8n/fake-claude test/n8n/check.js test/n8n/convert.js "$work/files/"
+cp -r test/n8n/files/orientation "$work/files/"
 chmod +x "$work/files/fake-claude"
 node test/n8n/prepare.js "$work/files"
 tgz=$(npm pack --silent --pack-destination "$work" | tail -1)
@@ -18,6 +19,7 @@ docker run --rm --network none -e N8N_UNVERIFIED_PACKAGES_ENABLED=true -e N8N_DI
 	-v "$work/home:/home/node/.n8n" -v "$work/files:/home/node/.n8n-files:ro" --entrypoint sh "n8nio/n8n:$tag" -c '
 	cd /home/node/.n8n-files
 	echo "n8n $(n8n --version), gm: $(command -v gm || echo none)"
+	node convert.js /home/node/.n8n/nodes/node_modules/n8n-nodes-claude-cli-bridge orientation || exit 1
 	# A first start creates the database and, on 3.x, the encryption key.
 	n8n start > /tmp/start.log 2>&1 & pid=$!
 	i=0; until wget -qO- http://127.0.0.1:5678/healthz/readiness >/dev/null 2>&1; do

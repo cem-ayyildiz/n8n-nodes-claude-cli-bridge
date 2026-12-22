@@ -20,5 +20,12 @@ for (const [name, file] of [['jpg', 'sample-receipt.jpg'], ['pdf', 'sample-invoi
 	link('Start', 'read ' + name);
 	claude(name, 'read ' + name, 2, { attachmentMode: 'selected', binaryFields: 'data', responseFormat: 'json' });
 }
+// The JPEG in the output: from the Claude call, and from the operation that
+// does not call Claude and has no credential.
+claude('outputJpeg', 'read heic', 2, { operation: 'ask', attachmentMode: 'selected', binaryFields: 'data', responseFormat: 'json', options: { outputJpeg: true } });
+claude('convert', 'read heic', 2, { operation: 'convertToJpeg', convertFields: 'data' });
+delete nodes[nodes.length - 1].credentials;
+claude('convertPdf', 'read pdf', 2, { operation: 'convertToJpeg', convertFields: 'data' });
+delete nodes[nodes.length - 1].credentials;
 fs.writeFileSync(`${dir}/workflow.json`, JSON.stringify([{ id: 'smoketest0000001', name: 'smoke', active: false, nodes, connections, settings: { executionOrder: 'v1' } }]));
 fs.writeFileSync(`${dir}/credential.json`, JSON.stringify([{ id: 'fakecli', name: 'fakecli', type: 'claudeCliBridgeApi', data: { cliPath: `${files}/fake-claude`, homeDir: '', configDir: '', oauthToken: '' } }]));

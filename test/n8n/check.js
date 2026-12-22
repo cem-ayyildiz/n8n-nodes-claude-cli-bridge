@@ -21,4 +21,15 @@ for (const [name, expected] of Object.entries(want)) {
 	if (!ok) bad++;
 	console.log(ok ? 'ok  ' : 'FAIL', name, ok ? '' : JSON.stringify(j ?? r?.error ?? run.data.resultData.error));
 }
+// What later nodes get: the original file unless the JPEG was asked for.
+const file = (name) => {
+	const item = run.data.resultData.runData[name]?.[0]?.data?.main?.[0]?.[0];
+	return item?.json?.error ? `error: ${item.json.error}` : `${item?.binary?.data?.mimeType} ${item?.binary?.data?.fileName}`;
+};
+const wantFile = { heic: 'image/heic receipt.heic', outputJpeg: 'image/jpeg receipt.jpg', convert: 'image/jpeg receipt.jpg', convertPdf: 'error: Binary field "data" is not an image (application/pdf)' };
+for (const [name, expected] of Object.entries(wantFile)) {
+	const got = file(name);
+	if (got !== expected) bad++;
+	console.log(got === expected ? 'ok  ' : 'FAIL', name, 'file', got === expected ? '' : got);
+}
 process.exit(bad ? 1 : 0);
