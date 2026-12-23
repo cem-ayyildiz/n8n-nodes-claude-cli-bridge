@@ -25,8 +25,8 @@ Three ready-to-import workflows are in [`examples/`](https://github.com/cem-ayyi
 | Workflow | What it does | Accounts it needs |
 |---|---|---|
 | [Upload a document, get JSON back](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/form-upload-to-json.json) | An n8n form: upload a photo, a scan or a PDF, optionally say what to extract, and see the JSON on the result page. The quickest way to try the node. | none besides Claude CLI |
-| [Telegram receipt → Google Sheets](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/telegram-receipt-to-sheets.json) | Send a receipt or an invoice to your bot as a photo, an iPhone HEIC file or a PDF. It becomes a row (date, vendor, total, VAT per rate, category) and the bot replies with what it saved. | Telegram bot, Google Sheets |
-| [Gmail PDF invoices → Sheets + Drive archive](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/gmail-invoices-to-sheets-and-drive.json) | Every PDF invoice that arrives under a Gmail label is filed in Drive as `2026-11-28_Vendor_INV-123.pdf` and added to a sheet with a link to the file. Several invoices in one email are read one by one; logos and other attachments are skipped. | Gmail, Google Drive, Google Sheets |
+| [Telegram receipt → Google Sheets](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/telegram-receipt-to-sheets.json) | Send a receipt or an invoice to your bot as a photo, an iPhone HEIC file or a PDF. It becomes a row (date, vendor, total, VAT per rate, category) and the bot replies with what it saved and what to check. | Telegram bot, Google Sheets |
+| [Gmail PDF invoices → Sheets + Drive archive](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/gmail-invoices-to-sheets-and-drive.json) | Every PDF invoice that arrives under a Gmail label is filed in Drive as `2026-11-28_Vendor_INV-123.pdf` and added to a sheet with a link to the file. Several invoices in one email are read one by one; logos and other attachments are skipped. Unread or doubtful values are flagged. | Gmail, Google Drive, Google Sheets |
 
 To import one, open the file on GitHub, click *Raw*, copy everything, and paste it onto an empty n8n canvas (Ctrl/Cmd+V). You can also download the file and import it from the editor menu. Then pick your credentials in the nodes the setup note lists. Two sample files to try them with: [`sample-receipt.jpg`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/sample-receipt.jpg) and [`sample-invoice.pdf`](https://github.com/cem-ayyildiz/n8n-nodes-claude-cli-bridge/blob/main/examples/sample-invoice.pdf) (made-up data).
 
@@ -250,6 +250,11 @@ The package has no npm dependencies. It ships the WebAssembly build of ImageMagi
 This is an independent community project, not made or endorsed by Anthropic or n8n.
 
 ## Changelog
+
+### 1.2.1
+- Example workflows: the two Google Sheets examples now name unreadable values in a *Missing* column, and flag a total that does not match the VAT, a doubtful date and a possible duplicate. The Telegram bot says what to check. Unreadable VAT is left empty instead of being saved as 0.
+- If you already use one of them, import the new JSON, add a `Missing` header to your sheet, and set your Google credential and sheet URL in *Read Sheet* too.
+- No change to the node itself.
 
 ### 1.2.0
 - **Fixed: HEIC/AVIF photos could reach Claude turned.** On hosts with GraphicsMagick (the n8n 2.x image), a photo taken with the phone turned was rotated twice, in 1.0.0 and 1.1.0. If you send HEIC photos on n8n 2.x, update. The built-in converter is now used first everywhere, and tests cover every phone rotation.
