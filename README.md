@@ -36,6 +36,7 @@ The examples come with safe defaults; keep them when you adapt a workflow:
 - **Tools = None** on every Claude CLI node: a document that contains instructions cannot make Claude run commands or read files.
 - **Cell Format = RAW** on every Google Sheets node: a vendor name such as `=IMPORTXML(...)` is stored as text, not run as a formula.
 - **Values Claude cannot read** stay empty and are named in the sheet's *Missing* column (for example `Date, Total`); the Telegram bot also replies ⚠️ with the same list. Filter on that column to find rows that still need a value.
+- **Values that look wrong** are flagged in the same column, and the row is still saved: `Total check` (the total does not match the VAT), `Date check` (invalid, in the future or more than 90 days old) and `Possible duplicate of row N`. These checks are plain code, with no second Claude call. The sample files have fixed dates, so they trigger the date check once they are older than 90 days.
 - Text read off a document is HTML-escaped before it goes into a result page or a Telegram reply, and the Drive file name is built from letters, digits, `.`, `_` and `-` only.
 
 ## Why
